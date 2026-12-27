@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#171a21">
+  <meta name="description" content="激情工作·脏话成就系统 — 本地 Windows 全局吐槽统计与仿 Steam 成就解锁弹窗">
+  <title>激情工作 · 脏话成就系统</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand-row">
+        <div class="brand-title-group">
+          <img src="./icon.svg" alt="Logo" class="brand-icon" width="32" height="32">
+          <div>
+            <h1 class="brand-title">激情工作 · 脏话成就系统</h1>
+            <div class="rank-line">
+              <span id="rank-badge" class="rank-badge">佛系新人</span>
+              <span id="rank-next" class="rank-next">距下一段位还差 10 激情值</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-monitor-header" class="icon-btn monitor-on" type="button" title="切换全局键盘监听状态">
+            <span id="monitor-header-icon" class="btn-emoji">🟢</span>
+            <span id="monitor-header-label" class="btn-label">监听中</span>
+          </button>
+          <button id="btn-sound-toggle" class="icon-btn" type="button" title="解锁音效开关">
+            <span id="sound-icon" class="btn-emoji">🔊</span>
+            <span class="btn-label">音效</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Live KPI Strip -->
+      <div class="kpi-strip">
+        <div class="kpi-pill">
+          <span class="kpi-label">今日吐槽</span>
+          <strong id="kpi-today" class="kpi-val">0</strong>
+        </div>
+        <div class="kpi-pill">
+          <span class="kpi-label">累计次数</span>
+          <strong id="kpi-total" class="kpi-val">0</strong>
+        </div>
+        <div class="kpi-pill kpi-passion">
+          <span class="kpi-label">激情值</span>
+          <strong id="kpi-passion" class="kpi-val">0</strong>
+        </div>
+        <div class="kpi-pill kpi-ach">
+          <span class="kpi-label">成就</span>
+          <strong id="kpi-achievements" class="kpi-val">0 / 19</strong>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="nav-tabs" role="tablist" aria-label="主导航">
+        <button class="nav-tab active" role="tab" aria-selected="true" data-tab="console">⚡ 吐槽台</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="achievements">🏆 成就墙</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="stats">📊 数据统计</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="settings">⚙️ 词库与设置</button>
+      </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main class="app-main">
+      <!-- Connection / Offline Banner -->
+      <div id="connection-banner" class="connection-banner hidden" role="alert"></div>
+
+      <!-- TAB 1: Console -->
+      <section id="tab-console" class="tab-panel active" role="tabpanel">
+        <!-- Global Monitor Status Bar -->
+        <div id="monitor-status-card" class="card monitor-status-card">
+          <div class="monitor-status-head">
+            <div class="monitor-status-left">
+              <span id="monitor-state-badge" class="monitor-state-badge is-active">🟢 监听中</span>
+              <span id="monitor-state-text" class="monitor-state-text">全局 Raw Input + UIA 延迟补读运行中</span>
+              <span id="sse-status-badge" class="sse-badge reconnecting">连接中...</span>
+            </div>
+            <div class="monitor-status-actions">
+              <button id="btn-monitor-toggle" type="button" class="btn btn-secondary btn-sm">⏸️ 暂停监听</button>
+              <button id="btn-refresh-status" type="button" class="btn btn-ghost btn-sm" title="刷新监听状态">🔄 刷新</button>
+            </div>
+          </div>
+          <div class="monitor-meta-grid">
+            <div class="monitor-meta-item">
+              <span class="monitor-meta-label">当前焦点应用</span>
+              <strong id="status-focus-app" class="monitor-meta-val">--</strong>
+            </div>
+            <div class="monitor-meta-item">
+              <span class="monitor-meta-label">捕获模式</span>
+              <strong id="status-focus-mode" class="monitor-meta-val">--</strong>
+            </div>
+            <div class="monitor-meta-item">
+              <span class="monitor-meta-label">底层状态 / 计数</span>
+              <strong id="status-raw-info" class="monitor-meta-val">等待后端状态...</strong>
+            </div>
+            <div class="monitor-meta-item">
+              <span class="monitor-meta-label">全局热键</span>
+              <strong id="status-hotkey-hint" class="monitor-meta-val">Ctrl+Alt+P / Ctrl+Alt+O</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Typing Input -->
+        <div class="card input-card">
+          <div class="card-head">
+            <h2 class="card-title">极速吐槽输入</h2>
+            <span class="hint-text">回车提交至本地后端引擎 · 最长词优先匹配</span>
+          </div>
+          <form id="swear-form" class="input-row" autocomplete="off">
+            <input
+              id="swear-input"
+              type="text"
+              class="text-input"
+              placeholder="输入吐槽（如：这图纸真他妈的离谱，what the fuck）..."
+              aria-label="输入吐槽文本"
+            >
+            <button type="submit" class="btn btn-primary">输出</button>
+          </form>
+
+          <!-- Submit Feedback -->
+          <div id="live-preview" class="live-preview hidden" aria-live="polite"></div>
+        </div>
+
+        <!-- Quick Combo Buttons -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">快捷连击按钮</h2>
+            <span class="hint-text">点击 +1 · 页内快捷键 Alt+1~6 / Ctrl+1~6</span>
+          </div>
+          <div id="quick-grid" class="quick-grid"></div>
+        </div>
+
+        <!-- Recent Activity Log -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">最近输出实录</h2>
+            <span id="log-count-hint" class="hint-text">共 0 条</span>
+          </div>
+          <div id="recent-logs" class="log-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Achievements Wall -->
+      <section id="tab-achievements" class="tab-panel" role="tabpanel">
+        <div class="card">
+          <div class="ach-header-top">
+            <div>
+              <h2 class="card-title">Steam 风格成就墙</h2>
+              <p class="sub-text">已解锁卡片支持悬停预览或点击查看/编辑专属骚话评语</p>
+            </div>
+            <div class="ach-progress-wrap">
+              <div class="ach-progress-label">
+                <span>解锁进度</span>
+                <strong id="ach-progress-text">0 / 19 (0%)</strong>
+              </div>
+              <div class="progress-bar">
+                <div id="ach-progress-fill" class="progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="ach-filters" class="filter-pills">
+            <button class="pill active" data-filter="all">全部</button>
+            <button class="pill" data-filter="破冰">破冰</button>
+            <button class="pill" data-filter="双语">双语</button>
+            <button class="pill" data-filter="连击/时段">连击/时段</button>
+            <button class="pill" data-filter="直白问候">直白问候</button>
+            <button class="pill" data-filter="unlocked">已解锁</button>
+            <button class="pill" data-filter="locked">未解锁</button>
+          </div>
+        </div>
+
+        <div id="achievement-grid" class="achievement-grid"></div>
+      </section>
+
+      <!-- TAB 3: Stats -->
+      <section id="tab-stats" class="tab-panel" role="tabpanel">
+        <div class="stats-grid">
+          <div class="card">
+            <h2 class="card-title">等级与双语分布</h2>
+            <div id="level-breakdown" class="breakdown-list"></div>
+            <div class="divider"></div>
+            <div id="lang-breakdown" class="lang-bar-wrap"></div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">高频吐槽 TOP 10</h2>
+            <div id="top-words-list" class="top-words-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">24 小时情绪火力分布</h2>
+            <span class="hint-text">按本地时间统计</span>
+          </div>
+          <div id="hourly-chart" class="hourly-chart"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">双语大满贯 · Lv.3 核弹词解锁清单</h2>
+            <span id="lv3-checklist-progress" class="hint-text">0 / 21</span>
+          </div>
+          <div id="lv3-checklist" class="lv3-checklist"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Lexicon & Settings -->
+      <section id="tab-settings" class="tab-panel" role="tabpanel">
+        <!-- Core Monitoring & Preferences -->
+        <div class="card">
+          <h2 class="card-title">核心监听与体验开关</h2>
+          <div class="setting-list">
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">全局后台键盘监听</div>
+                <div class="setting-desc">在白名单应用中自动通过 UIA 延迟补读与 Raw Input 捕获吐槽并解锁成就</div>
+              </div>
+              <input id="toggle-monitoring" type="checkbox" class="switch-input" checked>
+            </label>
+
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">桌面 Steam 风格悬浮窗</div>
+                <div class="setting-desc">解锁成就时在屏幕右下角弹出不抢焦点的原生暗色浮窗</div>
+              </div>
+              <input id="toggle-desktop-toast" type="checkbox" class="switch-input" checked>
+            </label>
+
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">成就解锁提示音（静音开关）</div>
+                <div class="setting-desc">关闭后静音（开启时由本地程序内存合成 Steam 风格 4 音和弦，无外部音频文件）</div>
+              </div>
+              <input id="toggle-sound" type="checkbox" class="switch-input" checked>
+            </label>
+
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">隐私保护模式（仅记录命中词）</div>
+                <div class="setting-desc">推荐开启：日志仅落盘命中的词汇本身，不保存完整聊天或文档句子</div>
+              </div>
+              <input id="toggle-privacy" type="checkbox" class="switch-input" checked>
+            </label>
+
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">拼音兜底识别（UIA 不可读窗口）</div>
+                <div class="setting-desc">当微信/自绘编辑器无法通过 UIA 读取文本时，通过 Raw 键位拼音音节兜底识别</div>
+              </div>
+              <input id="toggle-pinyin" type="checkbox" class="switch-input" checked>
+            </label>
+
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">将「牛逼」计入吐槽词库</div>
+                <div class="setting-desc">开启：计为 Lv.3 核弹词；关闭：视为中性/赞美词（不计入脏话，且不会误拆为「逼」）</div>
+              </div>
+              <input id="toggle-niubi" type="checkbox" class="switch-input" checked>
+            </label>
+
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">计入日常多义英文词</div>
+                <div class="setting-desc">默认关闭：避免 shoot / dick / cock / balls / pussy 等词在普通文档中误判</div>
+              </div>
+              <input id="toggle-everyday-en" type="checkbox" class="switch-input">
+            </label>
+
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">开机自动启动（当前用户）</div>
+                <div class="setting-desc">写入 HKCU\Software\Microsoft\Windows\CurrentVersion\Run，无需管理员权限</div>
+              </div>
+              <input id="toggle-startup" type="checkbox" class="switch-input">
+            </label>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">骚话评语风格</div>
+                <div class="setting-desc">切换弹窗与成就墙的预设台词风格（自定义修改过的评语优先保留）</div>
+              </div>
+              <div class="segmented" role="group" aria-label="评语风格">
+                <button type="button" class="seg-btn active" data-style="sarcastic">毒舌嘲讽</button>
+                <button type="button" class="seg-btn" data-style="gentle">温柔反讽</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">试听成就弹窗</div>
+                <div class="setting-desc">立即在桌面右下角触发一条不抢焦点的 Steam 风格演示浮窗</div>
+              </div>
+              <button id="btn-test-toast" type="button" class="btn btn-accent btn-sm">🎉 试听弹窗</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- App Whitelist & Security Blocklist -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">应用范围、白名单与安全拦截</h2>
+            <button id="btn-reset-apps" type="button" class="btn btn-ghost btn-sm">恢复默认白名单</button>
+          </div>
+          <div class="setting-list">
+            <label class="setting-row">
+              <div>
+                <div class="setting-name">监听全部普通应用（推荐）</div>
+                <div class="setting-desc">开启：自动监听所有普通窗口（如 Antigravity、微信、浏览器、聊天与办公软件），仍永久硬拦截终端、密码管理器、密码框与本面板；关闭：仅监听下方白名单中的应用</div>
+              </div>
+              <input id="toggle-monitor-all-apps" type="checkbox" class="switch-input" checked>
+            </label>
+          </div>
+          <p id="app-mode-hint" class="sub-text">当前已开启全局应用模式：所有非拦截软件均会自动捕获，下方白名单仅在关闭上方开关后作为限制生效。</p>
+
+          <form id="add-app-form" class="add-word-form" autocomplete="off">
+            <input id="new-app-name" type="text" class="text-input" placeholder="输入进程名（如 wechat、dingtalk、code，自动去 .exe）" required>
+            <button type="submit" class="btn btn-primary btn-sm">加入白名单</button>
+          </form>
+          <p id="app-whitelist-msg" class="sub-text hidden"></p>
+
+          <div id="allowed-apps-chips" class="app-chips"></div>
+
+          <div class="divider"></div>
+          <div class="card-head">
+            <h3 class="sub-card-title">最近出现的应用（一键加入白名单）</h3>
+            <button id="btn-refresh-recent-apps" type="button" class="btn btn-ghost btn-sm">🔄 刷新列表</button>
+          </div>
+          <div id="recent-apps-list" class="recent-apps-list"></div>
+
+          <details class="blocked-apps-details">
+            <summary>查看永久安全拦截列表（终端 / 密码管理器，不可绕过）</summary>
+            <div id="blocked-apps-chips" class="app-chips"></div>
+          </details>
+        </div>
+
+        <!-- Global Hotkeys Configuration -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">全局热键配置与冲突检测</h2>
+            <button id="btn-reset-hotkeys" type="button" class="btn btn-ghost btn-sm">恢复默认热键</button>
+          </div>
+          <p class="sub-text">点击输入框后直接按下组合键即可录制（至少包含 Ctrl/Alt/Shift/Win 之一）；留空或点击「清除」可禁用该热键。</p>
+
+          <form id="hotkey-form" class="hotkey-grid" autocomplete="off">
+            <div class="hotkey-row">
+              <div class="hotkey-label-col">
+                <label for="hk-toggle-monitor" class="setting-name">暂停 / 恢复全局监听</label>
+                <div class="setting-desc">任意窗口下快速切换监听状态（默认 Ctrl+Alt+P）</div>
+              </div>
+              <div class="hotkey-input-group">
+                <input id="hk-toggle-monitor" type="text" class="text-input hotkey-input" placeholder="如 Ctrl+Alt+P" data-hotkey-field="toggleMonitor">
+                <button type="button" class="btn btn-ghost btn-sm hk-clear-btn" data-target="hk-toggle-monitor">清除</button>
+                <span id="hk-status-toggleMonitor" class="hk-status disabled">未检测</span>
+              </div>
+            </div>
+
+            <div class="hotkey-row">
+              <div class="hotkey-label-col">
+                <label for="hk-open-dashboard" class="setting-name">打开统计面板</label>
+                <div class="setting-desc">在浏览器中打开本地仪表盘（默认 Ctrl+Alt+O）</div>
+              </div>
+              <div class="hotkey-input-group">
+                <input id="hk-open-dashboard" type="text" class="text-input hotkey-input" placeholder="如 Ctrl+Alt+O" data-hotkey-field="openDashboard">
+                <button type="button" class="btn btn-ghost btn-sm hk-clear-btn" data-target="hk-open-dashboard">清除</button>
+                <span id="hk-status-openDashboard" class="hk-status disabled">未检测</span>
+              </div>
+            </div>
+
+            <div class="hotkey-row">
+              <div class="hotkey-label-col">
+                <label for="hk-test-toast" class="setting-name">触发测试弹窗（可选）</label>
+                <div class="setting-desc">快捷预览桌面右下角 Steam 成就横幅（默认留空禁用）</div>
+              </div>
+              <div class="hotkey-input-group">
+                <input id="hk-test-toast" type="text" class="text-input hotkey-input" placeholder="留空表示禁用" data-hotkey-field="testToast">
+                <button type="button" class="btn btn-ghost btn-sm hk-clear-btn" data-target="hk-test-toast">清除</button>
+                <span id="hk-status-testToast" class="hk-status disabled">未启用</span>
+              </div>
+            </div>
+
+            <div class="hotkey-actions">
+              <button type="submit" class="btn btn-primary btn-sm">保存并注册热键</button>
+              <span id="hotkey-feedback" class="sub-text"></span>
+            </div>
+          </form>
+        </div>
+
+        <!-- Lexicon Manager -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">词库管理（内置 + 自定义）</h2>
+            <button id="btn-reset-lexicon" type="button" class="btn btn-ghost btn-sm">清空自定义词库</button>
+          </div>
+
+          <form id="add-word-form" class="add-word-form">
+            <input id="new-word-text" type="text" class="text-input" placeholder="新增自定义词汇（如：绝绝子、goddamn）" required>
+            <select id="new-word-level" class="select-input" aria-label="等级">
+              <option value="1">Lv.1 轻度 (+1)</option>
+              <option value="2" selected>Lv.2 中度 (+3)</option>
+              <option value="3">Lv.3 核弹 (+5)</option>
+            </select>
+            <select id="new-word-lang" class="select-input" aria-label="语言">
+              <option value="zh">中文</option>
+              <option value="en">英文</option>
+            </select>
+            <label class="checkbox-inline">
+              <input id="new-word-anatomy" type="checkbox">
+              <span>部位/直白词</span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">添加</button>
+          </form>
+
+          <div id="lexicon-filters" class="filter-pills">
+            <button class="pill active" data-lv="all">全部词库</button>
+            <button class="pill" data-lv="custom">仅自定义</button>
+            <button class="pill" data-lv="1">Lv.1 轻度</button>
+            <button class="pill" data-lv="2">Lv.2 中度</button>
+            <button class="pill" data-lv="3">Lv.3 核弹</button>
+          </div>
+
+          <div id="lexicon-chips" class="lexicon-chips"></div>
+        </div>
+
+        <!-- Custom Roast Quotes Editor -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">自定义成就骚话评语</h2>
+            <button id="btn-reset-quotes" type="button" class="btn btn-ghost btn-sm">全部恢复预设</button>
+          </div>
+          <p class="sub-text">修改任意成就的专属弹窗台词，保存后立即同步到后端与桌面弹窗。</p>
+          <div id="quote-editor-list" class="quote-editor-list"></div>
+        </div>
+
+        <!-- Backup & Reset -->
+        <div class="card">
+          <h2 class="card-title">数据备份与重置</h2>
+          <p id="data-dir-hint" class="sub-text">本地数据目录：加载中...</p>
+          <div class="backup-actions">
+            <button id="btn-export-json" type="button" class="btn btn-secondary">⬇️ 导出 JSON 备份</button>
+            <label class="btn btn-secondary file-btn">
+              ⬆️ 导入 JSON 备份
+              <input id="input-import-json" type="file" accept="application/json,.json" hidden>
+            </label>
+            <button id="btn-clear-logs" type="button" class="btn btn-warn">🧹 清空今日记录</button>
+            <button id="btn-full-reset" type="button" class="btn btn-danger">💣 清空全部数据</button>
+          </div>
+          <p id="backup-status" class="sub-text"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Steam Achievement Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Achievement Detail & Quote Modal -->
+  <div id="achievement-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ach-title">
+    <div class="modal-box">
+      <button id="modal-ach-close" class="modal-close" type="button" aria-label="关闭">✕</button>
+      <div class="modal-ach-head">
+        <div id="modal-ach-icon" class="modal-ach-icon">🏆</div>
+        <div>
+          <span id="modal-ach-cat" class="badge">破冰</span>
+          <h3 id="modal-ach-title" class="modal-title">成就名称</h3>
+          <p id="modal-ach-desc" class="modal-desc">解锁条件</p>
+        </div>
+      </div>
+      <div id="modal-ach-status" class="modal-status"></div>
+      <div class="modal-quote-box">
+        <div class="modal-quote-label">专属骚话评语</div>
+        <blockquote id="modal-ach-quote" class="modal-quote"></blockquote>
+      </div>
+      <div class="modal-edit-wrap">
+        <label for="modal-quote-input" class="modal-quote-label">自定义修改评语</label>
+        <textarea id="modal-quote-input" class="textarea-input" rows="2"></textarea>
+        <div class="modal-actions">
+          <button id="modal-quote-reset" type="button" class="btn btn-ghost btn-sm">恢复默认台词</button>
+          <button id="modal-quote-save" type="button" class="btn btn-primary btn-sm">保存评语</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-box modal-sm">
+      <h3 id="confirm-title" class="modal-title">确认操作</h3>
+      <p id="confirm-message" class="modal-desc"></p>
+      <div class="modal-actions">
+        <button id="confirm-cancel" type="button" class="btn btn-secondary btn-sm">取消</button>
+        <button id="confirm-ok" type="button" class="btn btn-danger btn-sm">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="./app.js"></script>
+</body>
+</html>

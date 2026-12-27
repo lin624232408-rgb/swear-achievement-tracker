@@ -1,0 +1,18 @@
+# Build & test artifacts
+core/CoreTests.exe
+helper/HelperTests.exe
+probe/UiaProbe.exe
+*.pdb
+*.tmp
+*.log
+
+# Local user runtime data (stored in %LOCALAPPDATA%\SwearAchievementTracker\)
+state.json
+state.json.bak
+
+# IDE / OS
+.vs/
+bin/
+obj/
+Thumbs.db
+.DS_Store
